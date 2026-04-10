@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distribution Capacity Planner v3</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#f4f3f0;--surface:#fff;--surface2:#f9f8f6;
+  --border:rgba(0,0,0,.09);--border2:rgba(0,0,0,.16);
+  --text:#181816;--muted:#6a6a66;
+  --blue:#1560a8;--blue-bg:#dce9f7;
+  --green:#246b30;--green-bg:#daeedd;
+  --amber:#7d5200;--amber-bg:#fdefd4;
+  --red:#952222;--red-bg:#fde8e8;
+  --r:10px;--rsm:6px;
+}
+*{font-family:'Segoe UI',system-ui,sans-serif;}
+body{background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;min-height:100vh;}
+
+/* HEADER */
+.hdr{background:var(--text);color:#fff;padding:16px 28px;display:flex;align-items:center;justify-content:space-between;}
+.hdr-left .title{font-size:16px;font-weight:700;letter-spacing:-.01em;}
+.hdr-left .sub{font-size:11px;color:rgba(255,255,255,.4);margin-top:2px;}
+.hdr-right{text-align:right;}
+.hdr-right .v-badge{display:inline-block;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;letter-spacing:.05em;margin-bottom:4px;}
+.hdr-right .upd{font-size:11px;color:rgba(255,255,255,.4);}
+
+.shell{max-width:1360px;margin:0 auto;padding:20px 20px 60px;}
+
+/* CAPACITY PANEL */
+.cap-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px 20px;margin-bottom:16px;}
+.section-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;}
+.cap-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.cap-side{border:1px solid var(--border);border-radius:var(--rsm);padding:14px 16px;}
+.cap-side-hd{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:7px;}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.cap-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.cap-field{display:flex;flex-direction:column;gap:4px;}
+.cap-field label{font-size:11px;color:var(--muted);font-weight:500;}
+.cap-field input{font-size:16px;font-weight:700;padding:9px 11px;border:1px solid var(--border2);border-radius:var(--rsm);background:var(--surface);color:var(--text);width:100%;}
+.cap-field input:focus{outline:2px solid var(--blue);outline-offset:-1px;border-color:transparent;}
+.cap-result{margin-top:10px;padding:9px 11px;background:var(--surface2);border-radius:var(--rsm);font-size:12px;color:var(--muted);}
+.cap-result strong{color:var(--text);font-size:15px;}
+
+/* FILE DROPS */
+.upload-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+.dz{border:1.5px dashed var(--border2);border-radius:var(--r);padding:12px 16px;background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s;display:flex;align-items:center;gap:12px;}
+.dz:hover,.dz.drag{background:var(--blue-bg);border-color:var(--blue);}
+.dz.loaded{border-style:solid;border-color:var(--green);background:var(--green-bg);}
+.dz input[type=file]{display:none;}
+.dz-icon{font-size:20px;flex-shrink:0;}
+.dz-lbl{font-size:13px;font-weight:600;}
+.dz-sub{font-size:11px;color:var(--muted);margin-top:1px;}
+
+/* TABS */
+.tabs{display:flex;border-bottom:1.5px solid var(--border);margin-bottom:20px;}
+.tab{padding:9px 20px;font-size:13px;font-weight:600;color:var(--muted);background:none;border:none;border-bottom:2.5px solid transparent;margin-bottom:-1.5px;cursor:pointer;}
+.tab.active{color:var(--text);border-bottom-color:var(--text);}
+.view{display:none;}
+.view.active{display:block;}
+
+/* BANNERS */
+.banners{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.banner{border-radius:var(--rsm);padding:12px 14px;}
+.b-ib{background:var(--blue-bg);border:1px solid rgba(21,96,168,.2);}
+.b-ob{background:var(--green-bg);border:1px solid rgba(36,107,48,.2);}
+.b-warn{background:var(--amber-bg);border:1px solid rgba(125,82,0,.2);}
+.b-over{background:var(--red-bg);border:1px solid rgba(149,34,34,.2);}
+.banner-num{font-size:26px;font-weight:700;line-height:1;letter-spacing:-.02em;}
+.banner-lbl{font-size:11px;font-weight:600;color:var(--muted);margin-top:4px;}
+
+/* METRICS */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.mc{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;}
+.mc-lbl{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin-bottom:5px;}
+.mc-val{font-size:28px;font-weight:700;line-height:1;letter-spacing:-.02em;}
+.mc-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+.c-blue{color:var(--blue);}.c-green{color:var(--green);}.c-amber{color:var(--amber);}.c-red{color:var(--red);}
+
+/* CARDS */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px 20px;margin-bottom:16px;}
+.card-title{font-size:13px;font-weight:700;margin-bottom:14px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.grid2 .card{margin-bottom:0;}
+
+/* CHART */
+.chart-wrap{position:relative;width:100%;}
+
+/* LEGEND */
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px;}
+.leg{display:flex;align-items:center;gap:5px;}
+.leg-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+
+/* TABLE */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+thead th{font-size:11px;font-weight:700;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1.5px solid var(--border);white-space:nowrap;letter-spacing:.03em;text-transform:uppercase;}
+tbody td{padding:8px 10px;border-bottom:1px solid var(--border);}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover td{background:rgba(0,0,0,.018);}
+.badge{display:inline-block;font-size:11px;padding:2px 9px;border-radius:20px;font-weight:700;}
+.b-g{background:var(--green-bg);color:var(--green);}
+.b-a{background:var(--amber-bg);color:var(--amber);}
+.b-r{background:var(--red-bg);color:var(--red);}
+.b-b{background:var(--blue-bg);color:var(--blue);}
+
+/* CONTROLS */
+.ctrl-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px;}
+.ctrl-bar label{font-size:12px;color:var(--muted);font-weight:600;}
+.ctrl-bar select{font-size:13px;padding:6px 10px;border:1px solid var(--border2);border-radius:var(--rsm);background:var(--surface);color:var(--text);}
+.cg{display:flex;align-items:center;gap:6px;}
+
+/* FORECAST */
+.fc-mode-tabs{display:flex;gap:6px;margin-bottom:16px;}
+.fc-mode-btn{padding:6px 16px;font-size:12px;font-weight:600;border:1px solid var(--border2);border-radius:20px;background:none;color:var(--muted);cursor:pointer;}
+.fc-mode-btn.active{background:var(--text);color:#fff;border-color:var(--text);}
+.fc-params{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;}
+.fc-params label{font-size:11px;color:var(--muted);font-weight:500;margin-bottom:3px;display:block;}
+.fc-params input{font-size:13px;padding:6px 10px;border:1px solid var(--border2);border-radius:var(--rsm);background:var(--surface);color:var(--text);width:100%;}
+.tbl-input{width:90px;font-size:13px;padding:4px 8px;border:1px solid var(--border2);border-radius:var(--rsm);background:var(--surface);color:var(--text);}
+.tbl-input-lbl{width:130px;font-size:13px;padding:4px 8px;border:1px solid var(--border2);border-radius:var(--rsm);background:var(--surface);color:var(--text);}
+
+@media(max-width:768px){
+  .upload-row,.grid2,.metrics,.cap-grid,.banners,.fc-params{grid-template-columns:1fr;}
+  .cap-row{grid-template-columns:1fr;}
+}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="title">Distribution Capacity Planner</div>
+    <div class="sub">CEVA Logistics — Whitsett, NC</div>
+  </div>
+  <div class="hdr-right">
+    <div class="v-badge">v3</div>
+    <div class="upd" id="last-updated">Seed data loaded</div>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- CAPACITY CONFIG -->
+  <div class="cap-panel">
+    <div class="section-label">Capacity configuration</div>
+    <div class="cap-grid">
+      <div class="cap-side">
+        <div class="cap-side-hd"><div class="dot" style="background:var(--blue)"></div>Inbound</div>
+        <div class="cap-row">
+          <div class="cap-field"><label>Lines per person / hour</label><input type="number" id="ib-rate" value="8" min="1" oninput="onCapChange()"></div>
+          <div class="cap-field"><label>Headcount on shift</label><input type="number" id="ib-hc" value="6" min="1" oninput="onCapChange()"></div>
+        </div>
+        <div class="cap-result" id="ib-result">Hourly capacity: <strong>48 lines / hr</strong></div>
+      </div>
+      <div class="cap-side">
+        <div class="cap-side-hd"><div class="dot" style="background:var(--green)"></div>Outbound</div>
+        <div class="cap-row">
+          <div class="cap-field"><label>Lines per person / hour</label><input type="number" id="ob-rate" value="25" min="1" oninput="onCapChange()"></div>
+          <div class="cap-field"><label>Headcount on shift</label><input type="number" id="ob-hc" value="8" min="1" oninput="onCapChange()"></div>
+        </div>
+        <div class="cap-result" id="ob-result">Hourly capacity: <strong>200 lines / hr</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE DROPS -->
+  <div class="upload-row">
+    <div class="dz loaded" id="dz-idi" onclick="document.getElementById('fi-idi').click()" ondragover="onDragOver(event,this)" ondragleave="onDragLeave(this)" ondrop="onDrop(event,this,'idi')">
+      <input type="file" id="fi-idi" accept=".xlsx" onchange="loadFile(this,'idi')">
+      <div class="dz-icon">📥</div>
+      <div>
+        <div class="dz-lbl" id="idi-lbl">IDI.XLSX — Inbound (seed data loaded)</div>
+        <div class="dz-sub">Lines = row count per Document · Date/Time = Actual GR Date/Time</div>
+      </div>
+    </div>
+    <div class="dz loaded" id="dz-odpi" onclick="document.getElementById('fi-odpi').click()" ondragover="onDragOver(event,this)" ondragleave="onDragLeave(this)" ondrop="onDrop(event,this,'odpi')">
+      <input type="file" id="fi-odpi" accept=".xlsx" onchange="loadFile(this,'odpi')">
+      <div class="dz-icon">📤</div>
+      <div>
+        <div class="dz-lbl" id="odpi-lbl">ODPI.XLSX — Outbound (seed data loaded · filtered to 3 doc types)</div>
+        <div class="dz-sub">Includes: US KCP pull overpick · US Production Manual pull · US Production Normal pull B28Dtkit</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('ops')">Hourly Operations</button>
+    <button class="tab" onclick="switchTab('headcount')">Headcount Planning</button>
+    <button class="tab" onclick="switchTab('forecast')">Volume Forecast</button>
+  </div>
+
+  <!-- ═══ TAB: HOURLY OPS ═══ -->
+  <div class="view active" id="view-ops">
+    <div class="ctrl-bar">
+      <div class="cg"><label>Date</label><select id="ops-date" onchange="renderOps()"></select></div>
+    </div>
+    <div class="banners" id="ops-banners"></div>
+    <div class="banners" id="sla-banners" style="grid-template-columns:repeat(3,1fr);"></div>
+    <div class="metrics" id="ops-metrics"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">Inbound — lines per hour vs capacity</div>
+        <div class="legend">
+          <div class="leg"><div class="leg-dot" style="background:#1560a8"></div>IB lines</div>
+          <div class="leg"><div class="leg-dot" style="background:#e24b4b"></div>Over cap</div>
+          <div class="leg" style="gap:7px;"><div style="width:20px;height:2px;border-top:2px dashed #1560a8;opacity:.7"></div><span id="ib-cap-leg">—</span></div>
+        </div>
+        <div class="chart-wrap" style="height:240px;"><canvas id="ib-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Outbound — lines per hour vs capacity &amp; SLA</div>
+        <div class="legend">
+          <div class="leg"><div class="leg-dot" style="background:#246b30"></div>OB lines (ok)</div>
+          <div class="leg"><div class="leg-dot" style="background:#e8a020"></div>SLA tight (&gt;80%)</div>
+          <div class="leg"><div class="leg-dot" style="background:#952222"></div>SLA at risk</div>
+          <div class="leg" style="gap:7px;"><div style="width:20px;height:2px;border-top:2px dashed #246b30;opacity:.7"></div><span id="ob-cap-leg">—</span></div>
+        </div>
+        <div class="chart-wrap" style="height:240px;"><canvas id="ob-chart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Hourly detail</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Hour</th><th>IB lines</th><th>IB cap</th><th>IB vs cap</th><th>OB lines</th><th>OB cap</th><th>OB vs cap</th><th>Manual (1hr SLA)</th><th>Auto (5hr SLA)</th><th>SLA status</th><th>Cap status</th></tr></thead>
+        <tbody id="ops-tbody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: HEADCOUNT ═══ -->
+  <div class="view" id="view-headcount">
+    <div class="metrics" id="hc-metrics"></div>
+    <div class="card">
+      <div class="card-title">Required headcount vs current staffing — by day (last 30 active days)</div>
+      <div class="legend">
+        <div class="leg"><div class="leg-dot" style="background:#1560a8"></div>IB HC needed</div>
+        <div class="leg"><div class="leg-dot" style="background:#246b30"></div>OB HC needed</div>
+        <div class="leg" style="gap:8px;"><div style="width:20px;height:2px;border-top:2px dashed #1560a8"></div>IB staffed</div>
+        <div class="leg" style="gap:8px;"><div style="width:20px;height:2px;border-top:2px dashed #246b30"></div>OB staffed</div>
+      </div>
+      <div class="chart-wrap" style="height:260px;"><canvas id="hc-chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Daily headcount requirements</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Date</th><th>IB lines</th><th>IB HC needed</th><th>IB gap</th><th>OB lines</th><th>OB HC needed</th><th>OB gap</th><th>Total HC</th><th>Status</th></tr></thead>
+        <tbody id="hc-tbody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <!-- ═══ TAB: FORECAST ═══ -->
+  <div class="view" id="view-forecast">
+    <div class="card">
+      <div class="section-label" style="margin-bottom:12px;">Forecast input</div>
+      <div class="fc-mode-tabs">
+        <button class="fc-mode-btn active" id="fcbtn-file" onclick="setFcMode('file')">Upload forecast file</button>
+        <button class="fc-mode-btn" id="fcbtn-manual" onclick="setFcMode('manual')">Enter manually</button>
+      </div>
+
+      <div id="fc-file-zone">
+        <div class="dz" id="dz-fc" onclick="document.getElementById('fi-fc').click()" ondragover="onDragOver(event,this)" ondragleave="onDragLeave(this)" ondrop="onDrop(event,this,'fc')" style="max-width:520px;">
+          <input type="file" id="fi-fc" accept=".xlsx" onchange="loadFile(this,'fc')">
+          <div class="dz-icon">📋</div>
+          <div>
+            <div class="dz-lbl" id="fc-lbl">Drop forecast XLSX here or click to browse</div>
+            <div class="dz-sub">Expected columns: Week (or Period label), IB Lines (or Inbound), OB Lines (or Outbound)</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="fc-manual-zone" style="display:none;">
+        <div class="fc-params">
+          <div><label>Number of weeks</label><input type="number" id="fc-weeks" value="13" min="1" max="52" onchange="buildManualTable()"></div>
+          <div><label>Shift hours / day</label><input type="number" id="fc-shift-hrs" value="10" min="1" max="24" oninput="renderFC()"></div>
+          <div><label>Working days / week</label><input type="number" id="fc-days-wk" value="5" min="1" max="7" oninput="renderFC()"></div>
+        </div>
+        <div id="fc-manual-wrap" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+
+    <div class="metrics" id="fc-metrics" style="display:none;"></div>
+
+    <div class="card" id="fc-chart-card" style="display:none;">
+      <div class="card-title">Weekly volume forecast vs staffing capacity</div>
+      <div class="legend">
+        <div class="leg"><div class="leg-dot" style="background:#1560a8"></div>IB forecast</div>
+        <div class="leg"><div class="leg-dot" style="background:#246b30"></div>OB forecast</div>
+        <div class="leg" style="gap:8px;"><div style="width:20px;height:2px;border-top:2px dashed #1560a8"></div>IB capacity (current HC)</div>
+        <div class="leg" style="gap:8px;"><div style="width:20px;height:2px;border-top:2px dashed #246b30"></div>OB capacity (current HC)</div>
+      </div>
+      <div class="chart-wrap" style="height:270px;"><canvas id="fc-chart"></canvas></div>
+    </div>
+
+    <div class="card" id="fc-table-card" style="display:none;">
+      <div class="card-title">Weekly headcount requirements</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Week / Period</th><th>IB vol</th><th>IB HC needed</th><th>IB gap</th><th>OB vol</th><th>OB HC needed</th><th>OB gap</th><th>Total HC</th><th>Status</th></tr></thead>
+        <tbody id="fc-tbody"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+</div><!-- /shell -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  SEED DATA  (IDI filtered: all rows with Actual GR Date)
+//             (ODPI filtered: US KCP pull overpick,
+//              US Production Manual pull,
+//              US Production Normal pull B28Dtkit only)
+// ═══════════════════════════════════════════════════════════
+const SEED = {
+  inbound:{
+    hourly:[{"date":"2026-01-06","hour":0,"lines":8},{"date":"2026-01-07","hour":3,"lines":3},{"date":"2026-01-08","hour":9,"lines":338},{"date":"2026-01-09","hour":12,"lines":111},{"date":"2026-01-13","hour":1,"lines":1},{"date":"2026-01-13","hour":2,"lines":26},{"date":"2026-01-13","hour":9,"lines":1},{"date":"2026-01-13","hour":13,"lines":1},{"date":"2026-01-13","hour":14,"lines":4},{"date":"2026-01-15","hour":11,"lines":3},{"date":"2026-01-15","hour":12,"lines":2},{"date":"2026-01-15","hour":14,"lines":1},{"date":"2026-01-16","hour":8,"lines":15},{"date":"2026-01-16","hour":12,"lines":2},{"date":"2026-01-20","hour":9,"lines":1},{"date":"2026-01-21","hour":18,"lines":5},{"date":"2026-01-22","hour":14,"lines":2},{"date":"2026-01-28","hour":10,"lines":12},{"date":"2026-01-28","hour":14,"lines":6},{"date":"2026-01-29","hour":11,"lines":1},{"date":"2026-01-30","hour":8,"lines":1},{"date":"2026-01-30","hour":17,"lines":1},{"date":"2026-02-03","hour":8,"lines":7},{"date":"2026-02-03","hour":9,"lines":6},{"date":"2026-02-03","hour":10,"lines":7},{"date":"2026-02-03","hour":11,"lines":2},{"date":"2026-02-04","hour":11,"lines":1},{"date":"2026-02-04","hour":12,"lines":1},{"date":"2026-02-04","hour":15,"lines":1},{"date":"2026-02-05","hour":10,"lines":2},{"date":"2026-02-06","hour":16,"lines":1},{"date":"2026-02-09","hour":9,"lines":1},{"date":"2026-02-10","hour":14,"lines":1},{"date":"2026-02-11","hour":12,"lines":1},{"date":"2026-02-11","hour":14,"lines":7},{"date":"2026-02-11","hour":15,"lines":1},{"date":"2026-02-12","hour":13,"lines":1},{"date":"2026-02-13","hour":9,"lines":1},{"date":"2026-02-13","hour":10,"lines":2},{"date":"2026-02-13","hour":11,"lines":2},{"date":"2026-02-13","hour":12,"lines":1},{"date":"2026-02-13","hour":13,"lines":2},{"date":"2026-02-13","hour":14,"lines":3},{"date":"2026-02-13","hour":15,"lines":1},{"date":"2026-02-16","hour":8,"lines":1},{"date":"2026-02-16","hour":9,"lines":3},{"date":"2026-02-17","hour":7,"lines":1},{"date":"2026-02-17","hour":8,"lines":2},{"date":"2026-02-17","hour":9,"lines":1},{"date":"2026-02-17","hour":12,"lines":7},{"date":"2026-02-18","hour":10,"lines":4},{"date":"2026-02-18","hour":11,"lines":3},{"date":"2026-02-18","hour":13,"lines":2},{"date":"2026-02-18","hour":14,"lines":2},{"date":"2026-02-18","hour":15,"lines":7},{"date":"2026-02-18","hour":16,"lines":7},{"date":"2026-02-18","hour":17,"lines":4},{"date":"2026-02-19","hour":7,"lines":2},{"date":"2026-02-19","hour":9,"lines":5},{"date":"2026-02-19","hour":10,"lines":17},{"date":"2026-02-19","hour":11,"lines":1},{"date":"2026-02-19","hour":12,"lines":4},{"date":"2026-02-19","hour":14,"lines":3},{"date":"2026-02-19","hour":15,"lines":3},{"date":"2026-02-19","hour":18,"lines":1},{"date":"2026-02-20","hour":8,"lines":8},{"date":"2026-02-20","hour":10,"lines":1},{"date":"2026-02-20","hour":11,"lines":16},{"date":"2026-02-20","hour":12,"lines":1},{"date":"2026-02-20","hour":13,"lines":3},{"date":"2026-02-20","hour":14,"lines":3},{"date":"2026-02-20","hour":15,"lines":3},{"date":"2026-02-20","hour":16,"lines":1},{"date":"2026-02-23","hour":7,"lines":7},{"date":"2026-02-23","hour":10,"lines":2},{"date":"2026-02-23","hour":12,"lines":2},{"date":"2026-02-23","hour":14,"lines":11},{"date":"2026-02-23","hour":15,"lines":5},{"date":"2026-02-23","hour":16,"lines":5},{"date":"2026-02-23","hour":17,"lines":5},{"date":"2026-02-24","hour":10,"lines":1},{"date":"2026-02-24","hour":12,"lines":1},{"date":"2026-02-24","hour":13,"lines":1},{"date":"2026-02-24","hour":14,"lines":2},{"date":"2026-02-25","hour":7,"lines":1},{"date":"2026-02-25","hour":9,"lines":5},{"date":"2026-02-25","hour":12,"lines":2},{"date":"2026-02-25","hour":13,"lines":3},{"date":"2026-02-26","hour":11,"lines":2},{"date":"2026-02-26","hour":15,"lines":1},{"date":"2026-02-27","hour":6,"lines":2},{"date":"2026-02-27","hour":9,"lines":2},{"date":"2026-02-27","hour":10,"lines":2},{"date":"2026-02-27","hour":11,"lines":2},{"date":"2026-02-27","hour":12,"lines":1},{"date":"2026-02-27","hour":13,"lines":6},{"date":"2026-02-27","hour":14,"lines":1},{"date":"2026-02-27","hour":15,"lines":3},{"date":"2026-02-27","hour":16,"lines":1},{"date":"2026-03-02","hour":6,"lines":1},{"date":"2026-03-02","hour":7,"lines":2},{"date":"2026-03-02","hour":8,"lines":1},{"date":"2026-03-02","hour":9,"lines":1},{"date":"2026-03-02","hour":10,"lines":6},{"date":"2026-03-02","hour":11,"lines":1},{"date":"2026-03-02","hour":12,"lines":1},{"date":"2026-03-02","hour":13,"lines":1},{"date":"2026-03-02","hour":15,"lines":1},{"date":"2026-03-02","hour":16,"lines":2},{"date":"2026-03-02","hour":17,"lines":2},{"date":"2026-03-03","hour":7,"lines":2},{"date":"2026-03-03","hour":8,"lines":1},{"date":"2026-03-03","hour":9,"lines":3},{"date":"2026-03-03","hour":10,"lines":3},{"date":"2026-03-03","hour":11,"lines":2},{"date":"2026-03-03","hour":12,"lines":3},{"date":"2026-03-03","hour":13,"lines":3},{"date":"2026-03-03","hour":14,"lines":2},{"date":"2026-03-04","hour":7,"lines":3},{"date":"2026-03-04","hour":8,"lines":7},{"date":"2026-03-04","hour":10,"lines":3},{"date":"2026-03-04","hour":11,"lines":2},{"date":"2026-03-04","hour":13,"lines":2},{"date":"2026-03-04","hour":14,"lines":3},{"date":"2026-03-04","hour":15,"lines":3},{"date":"2026-03-04","hour":16,"lines":1},{"date":"2026-03-05","hour":7,"lines":1},{"date":"2026-03-05","hour":8,"lines":4},{"date":"2026-03-05","hour":9,"lines":1},{"date":"2026-03-05","hour":10,"lines":1},{"date":"2026-03-05","hour":11,"lines":8},{"date":"2026-03-05","hour":12,"lines":3},{"date":"2026-03-05","hour":13,"lines":11},{"date":"2026-03-06","hour":10,"lines":1},{"date":"2026-03-06","hour":11,"lines":5},{"date":"2026-03-06","hour":13,"lines":1},{"date":"2026-03-06","hour":14,"lines":2},{"date":"2026-03-07","hour":7,"lines":2},{"date":"2026-03-07","hour":8,"lines":1},{"date":"2026-03-07","hour":9,"lines":16},{"date":"2026-03-09","hour":10,"lines":1},{"date":"2026-03-10","hour":10,"lines":1},{"date":"2026-03-11","hour":14,"lines":3},{"date":"2026-03-11","hour":15,"lines":5},{"date":"2026-03-13","hour":11,"lines":2},{"date":"2026-03-13","hour":13,"lines":1},{"date":"2026-03-16","hour":11,"lines":4},{"date":"2026-03-16","hour":12,"lines":3},{"date":"2026-03-16","hour":13,"lines":1},{"date":"2026-03-17","hour":8,"lines":11},{"date":"2026-03-17","hour":12,"lines":1},{"date":"2026-03-17","hour":13,"lines":5},{"date":"2026-03-17","hour":14,"lines":2},{"date":"2026-03-17","hour":15,"lines":1},{"date":"2026-03-18","hour":8,"lines":1},{"date":"2026-03-18","hour":10,"lines":1},{"date":"2026-03-18","hour":11,"lines":1},{"date":"2026-03-18","hour":12,"lines":2},{"date":"2026-03-18","hour":14,"lines":1},{"date":"2026-03-19","hour":7,"lines":1},{"date":"2026-03-19","hour":9,"lines":1},{"date":"2026-03-19","hour":11,"lines":1},{"date":"2026-03-19","hour":12,"lines":1},{"date":"2026-03-19","hour":13,"lines":3},{"date":"2026-03-19","hour":14,"lines":2},{"date":"2026-03-19","hour":17,"lines":1},{"date":"2026-03-20","hour":8,"lines":1},{"date":"2026-03-20","hour":9,"lines":2},{"date":"2026-03-20","hour":10,"lines":1},{"date":"2026-03-20","hour":11,"lines":1},{"date":"2026-03-20","hour":12,"lines":1},{"date":"2026-03-20","hour":13,"lines":3},{"date":"2026-03-20","hour":14,"lines":4},{"date":"2026-03-20","hour":15,"lines":8},{"date":"2026-03-20","hour":16,"lines":1},{"date":"2026-03-21","hour":10,"lines":1},{"date":"2026-03-23","hour":8,"lines":3},{"date":"2026-03-23","hour":9,"lines":6},{"date":"2026-03-23","hour":10,"lines":13},{"date":"2026-03-23","hour":11,"lines":10},{"date":"2026-03-23","hour":12,"lines":4},{"date":"2026-03-23","hour":13,"lines":4},{"date":"2026-03-23","hour":14,"lines":2},{"date":"2026-03-24","hour":8,"lines":2},{"date":"2026-03-24","hour":9,"lines":3},{"date":"2026-03-24","hour":10,"lines":1},{"date":"2026-03-24","hour":14,"lines":1},{"date":"2026-03-24","hour":18,"lines":1},{"date":"2026-03-25","hour":8,"lines":4},{"date":"2026-03-25","hour":9,"lines":3},{"date":"2026-03-25","hour":13,"lines":2},{"date":"2026-03-25","hour":16,"lines":2},{"date":"2026-03-25","hour":20,"lines":1},{"date":"2026-03-25","hour":21,"lines":1},{"date":"2026-03-26","hour":12,"lines":1},{"date":"2026-03-26","hour":13,"lines":1},{"date":"2026-03-26","hour":16,"lines":1},{"date":"2026-03-26","hour":17,"lines":2},{"date":"2026-03-26","hour":18,"lines":1},{"date":"2026-03-26","hour":20,"lines":1},{"date":"2026-03-27","hour":15,"lines":1},{"date":"2026-03-27","hour":18,"lines":1},{"date":"2026-03-30","hour":8,"lines":3},{"date":"2026-03-30","hour":9,"lines":2},{"date":"2026-03-30","hour":10,"lines":4},{"date":"2026-03-30","hour":12,"lines":3},{"date":"2026-03-30","hour":13,"lines":1},{"date":"2026-03-30","hour":14,"lines":2},{"date":"2026-03-30","hour":15,"lines":3},{"date":"2026-03-30","hour":18,"lines":1},{"date":"2026-03-31","hour":14,"lines":1},{"date":"2026-03-31","hour":16,"lines":7},{"date":"2026-03-31","hour":18,"lines":1},{"date":"2026-03-31","hour":22,"lines":1},{"date":"2026-04-01","hour":9,"lines":1},{"date":"2026-04-02","hour":8,"lines":2},{"date":"2026-04-02","hour":9,"lines":1},{"date":"2026-04-02","hour":11,"lines":2},{"date":"2026-04-03","hour":10,"lines":1},{"date":"2026-04-03","hour":11,"lines":1},{"date":"2026-04-03","hour":19,"lines":3}],
+    daily:[{"date":"2026-01-06","lines":8},{"date":"2026-01-07","lines":3},{"date":"2026-01-08","lines":338},{"date":"2026-01-09","lines":111},{"date":"2026-01-13","lines":33},{"date":"2026-01-15","lines":6},{"date":"2026-01-16","lines":17},{"date":"2026-01-20","lines":1},{"date":"2026-01-21","lines":5},{"date":"2026-01-22","lines":2},{"date":"2026-01-28","lines":18},{"date":"2026-01-29","lines":1},{"date":"2026-01-30","lines":2},{"date":"2026-02-03","lines":22},{"date":"2026-02-04","lines":3},{"date":"2026-02-05","lines":2},{"date":"2026-02-06","lines":1},{"date":"2026-02-09","lines":1},{"date":"2026-02-10","lines":1},{"date":"2026-02-11","lines":9},{"date":"2026-02-12","lines":1},{"date":"2026-02-13","lines":12},{"date":"2026-02-16","lines":4},{"date":"2026-02-17","lines":11},{"date":"2026-02-18","lines":29},{"date":"2026-02-19","lines":36},{"date":"2026-02-20","lines":36},{"date":"2026-02-23","lines":37},{"date":"2026-02-24","lines":5},{"date":"2026-02-25","lines":11},{"date":"2026-02-26","lines":3},{"date":"2026-02-27","lines":20},{"date":"2026-03-02","lines":19},{"date":"2026-03-03","lines":19},{"date":"2026-03-04","lines":24},{"date":"2026-03-05","lines":29},{"date":"2026-03-06","lines":9},{"date":"2026-03-07","lines":19},{"date":"2026-03-09","lines":1},{"date":"2026-03-10","lines":1},{"date":"2026-03-11","lines":8},{"date":"2026-03-13","lines":3},{"date":"2026-03-16","lines":8},{"date":"2026-03-17","lines":20},{"date":"2026-03-18","lines":6},{"date":"2026-03-19","lines":10},{"date":"2026-03-20","lines":22},{"date":"2026-03-21","lines":1},{"date":"2026-03-23","lines":42},{"date":"2026-03-24","lines":8},{"date":"2026-03-25","lines":13},{"date":"2026-03-26","lines":7},{"date":"2026-03-27","lines":2},{"date":"2026-03-30","lines":19},{"date":"2026-03-31","lines":10},{"date":"2026-04-01","lines":1},{"date":"2026-04-02","lines":5},{"date":"2026-04-03","lines":5}],
+    total:1100
+  },
+  outbound:{
+    hourly:[{"date":"2026-01-28","hour":22,"lines":81},{"date":"2026-01-29","hour":20,"lines":34},{"date":"2026-01-30","hour":17,"lines":1},{"date":"2026-02-03","hour":9,"lines":1},{"date":"2026-02-04","hour":10,"lines":58},{"date":"2026-02-04","hour":15,"lines":33},{"date":"2026-02-05","hour":9,"lines":2},{"date":"2026-02-05","hour":11,"lines":1},{"date":"2026-02-05","hour":14,"lines":1},{"date":"2026-02-05","hour":16,"lines":2},{"date":"2026-02-09","hour":12,"lines":81},{"date":"2026-02-09","hour":15,"lines":1},{"date":"2026-02-09","hour":18,"lines":46},{"date":"2026-02-10","hour":11,"lines":35},{"date":"2026-02-11","hour":17,"lines":1},{"date":"2026-02-13","hour":11,"lines":1},{"date":"2026-02-13","hour":15,"lines":1},{"date":"2026-02-16","hour":9,"lines":2},{"date":"2026-02-16","hour":12,"lines":1},{"date":"2026-02-17","hour":7,"lines":1},{"date":"2026-02-17","hour":8,"lines":1},{"date":"2026-02-17","hour":9,"lines":2},{"date":"2026-02-17","hour":11,"lines":1},{"date":"2026-02-17","hour":12,"lines":1},{"date":"2026-02-17","hour":15,"lines":1},{"date":"2026-02-17","hour":16,"lines":1},{"date":"2026-02-18","hour":9,"lines":1},{"date":"2026-02-18","hour":11,"lines":1},{"date":"2026-02-18","hour":14,"lines":1},{"date":"2026-02-19","hour":9,"lines":2},{"date":"2026-02-19","hour":10,"lines":1},{"date":"2026-02-19","hour":15,"lines":1},{"date":"2026-02-19","hour":16,"lines":1},{"date":"2026-02-19","hour":20,"lines":3},{"date":"2026-02-20","hour":7,"lines":1},{"date":"2026-02-20","hour":9,"lines":1},{"date":"2026-02-20","hour":11,"lines":2},{"date":"2026-02-20","hour":12,"lines":42},{"date":"2026-02-20","hour":14,"lines":1},{"date":"2026-02-20","hour":16,"lines":2},{"date":"2026-02-20","hour":17,"lines":2},{"date":"2026-02-23","hour":9,"lines":1},{"date":"2026-02-23","hour":10,"lines":1},{"date":"2026-02-23","hour":11,"lines":1},{"date":"2026-02-23","hour":12,"lines":21},{"date":"2026-02-23","hour":14,"lines":1},{"date":"2026-02-23","hour":18,"lines":20},{"date":"2026-02-24","hour":12,"lines":44},{"date":"2026-02-24","hour":15,"lines":1},{"date":"2026-02-24","hour":16,"lines":2},{"date":"2026-02-24","hour":18,"lines":20},{"date":"2026-02-25","hour":6,"lines":36},{"date":"2026-02-25","hour":9,"lines":3},{"date":"2026-02-25","hour":10,"lines":3},{"date":"2026-02-25","hour":11,"lines":1},{"date":"2026-02-25","hour":12,"lines":22},{"date":"2026-02-25","hour":13,"lines":1},{"date":"2026-02-25","hour":15,"lines":1},{"date":"2026-02-25","hour":16,"lines":1},{"date":"2026-02-25","hour":18,"lines":3},{"date":"2026-02-26","hour":6,"lines":36},{"date":"2026-02-26","hour":9,"lines":1},{"date":"2026-02-26","hour":10,"lines":1},{"date":"2026-02-26","hour":11,"lines":1},{"date":"2026-02-26","hour":12,"lines":21},{"date":"2026-02-26","hour":13,"lines":1},{"date":"2026-02-26","hour":15,"lines":2},{"date":"2026-02-27","hour":6,"lines":22},{"date":"2026-02-27","hour":7,"lines":1},{"date":"2026-02-27","hour":9,"lines":10},{"date":"2026-02-27","hour":11,"lines":1},{"date":"2026-02-27","hour":12,"lines":1},{"date":"2026-02-27","hour":13,"lines":2},{"date":"2026-02-27","hour":20,"lines":31},{"date":"2026-02-27","hour":22,"lines":22},{"date":"2026-02-28","hour":7,"lines":1},{"date":"2026-03-02","hour":9,"lines":3},{"date":"2026-03-02","hour":11,"lines":1},{"date":"2026-03-02","hour":12,"lines":1},{"date":"2026-03-02","hour":13,"lines":2},{"date":"2026-03-02","hour":15,"lines":3},{"date":"2026-03-02","hour":17,"lines":1},{"date":"2026-03-03","hour":1,"lines":32},{"date":"2026-03-03","hour":7,"lines":1},{"date":"2026-03-03","hour":8,"lines":2},{"date":"2026-03-03","hour":9,"lines":2},{"date":"2026-03-03","hour":10,"lines":1},{"date":"2026-03-03","hour":11,"lines":4},{"date":"2026-03-03","hour":12,"lines":5},{"date":"2026-03-03","hour":14,"lines":4},{"date":"2026-03-03","hour":15,"lines":5},{"date":"2026-03-03","hour":17,"lines":7},{"date":"2026-03-03","hour":18,"lines":1},{"date":"2026-03-04","hour":6,"lines":3},{"date":"2026-03-04","hour":8,"lines":3},{"date":"2026-03-04","hour":9,"lines":6},{"date":"2026-03-04","hour":10,"lines":1},{"date":"2026-03-04","hour":11,"lines":1},{"date":"2026-03-04","hour":12,"lines":79},{"date":"2026-03-04","hour":13,"lines":1},{"date":"2026-03-04","hour":14,"lines":2},{"date":"2026-03-04","hour":15,"lines":1},{"date":"2026-03-04","hour":20,"lines":1},{"date":"2026-03-05","hour":9,"lines":2},{"date":"2026-03-05","hour":10,"lines":4},{"date":"2026-03-05","hour":11,"lines":2},{"date":"2026-03-19","hour":7,"lines":67},{"date":"2026-03-19","hour":8,"lines":4},{"date":"2026-03-19","hour":9,"lines":1},{"date":"2026-03-19","hour":11,"lines":1},{"date":"2026-03-19","hour":16,"lines":1},{"date":"2026-03-19","hour":18,"lines":93},{"date":"2026-03-20","hour":7,"lines":38},{"date":"2026-03-20","hour":8,"lines":2},{"date":"2026-03-20","hour":9,"lines":1},{"date":"2026-03-20","hour":12,"lines":1},{"date":"2026-03-20","hour":14,"lines":1},{"date":"2026-03-23","hour":9,"lines":1},{"date":"2026-03-23","hour":10,"lines":1},{"date":"2026-03-23","hour":11,"lines":2},{"date":"2026-03-23","hour":12,"lines":2},{"date":"2026-03-23","hour":14,"lines":1},{"date":"2026-03-24","hour":8,"lines":1},{"date":"2026-03-24","hour":9,"lines":1},{"date":"2026-03-24","hour":12,"lines":3},{"date":"2026-03-24","hour":14,"lines":2},{"date":"2026-03-24","hour":16,"lines":1},{"date":"2026-03-24","hour":17,"lines":3},{"date":"2026-03-25","hour":8,"lines":1},{"date":"2026-03-25","hour":9,"lines":1},{"date":"2026-03-25","hour":10,"lines":1},{"date":"2026-03-25","hour":11,"lines":2},{"date":"2026-03-25","hour":13,"lines":2},{"date":"2026-03-25","hour":14,"lines":1},{"date":"2026-03-25","hour":15,"lines":5},{"date":"2026-03-25","hour":16,"lines":1},{"date":"2026-03-25","hour":17,"lines":1},{"date":"2026-03-25","hour":18,"lines":3},{"date":"2026-03-25","hour":19,"lines":1},{"date":"2026-03-26","hour":10,"lines":1},{"date":"2026-03-26","hour":12,"lines":1},{"date":"2026-03-26","hour":20,"lines":1},{"date":"2026-03-27","hour":8,"lines":1},{"date":"2026-03-27","hour":10,"lines":2},{"date":"2026-03-27","hour":13,"lines":2},{"date":"2026-03-27","hour":16,"lines":1},{"date":"2026-03-29","hour":10,"lines":1},{"date":"2026-03-29","hour":11,"lines":1},{"date":"2026-03-30","hour":7,"lines":1},{"date":"2026-03-30","hour":8,"lines":2},{"date":"2026-03-30","hour":10,"lines":1},{"date":"2026-03-30","hour":13,"lines":6},{"date":"2026-03-30","hour":14,"lines":2},{"date":"2026-03-30","hour":15,"lines":3},{"date":"2026-03-30","hour":17,"lines":16},{"date":"2026-03-30","hour":18,"lines":1},{"date":"2026-03-30","hour":22,"lines":20},{"date":"2026-03-31","hour":8,"lines":2},{"date":"2026-03-31","hour":10,"lines":1},{"date":"2026-03-31","hour":11,"lines":2},{"date":"2026-03-31","hour":12,"lines":33},{"date":"2026-03-31","hour":16,"lines":6},{"date":"2026-03-31","hour":17,"lines":8},{"date":"2026-03-31","hour":20,"lines":1},{"date":"2026-03-31","hour":21,"lines":1},{"date":"2026-03-31","hour":22,"lines":2},{"date":"2026-04-01","hour":9,"lines":2},{"date":"2026-04-01","hour":10,"lines":2},{"date":"2026-04-01","hour":11,"lines":1},{"date":"2026-04-01","hour":13,"lines":6},{"date":"2026-04-01","hour":20,"lines":1},{"date":"2026-04-01","hour":22,"lines":1},{"date":"2026-04-02","hour":8,"lines":1},{"date":"2026-04-02","hour":9,"lines":1},{"date":"2026-04-02","hour":10,"lines":2},{"date":"2026-04-02","hour":11,"lines":2},{"date":"2026-04-02","hour":12,"lines":57},{"date":"2026-04-02","hour":14,"lines":4},{"date":"2026-04-02","hour":15,"lines":1},{"date":"2026-04-02","hour":16,"lines":1},{"date":"2026-04-02","hour":21,"lines":1},{"date":"2026-04-02","hour":22,"lines":2},{"date":"2026-04-03","hour":6,"lines":8},{"date":"2026-04-03","hour":8,"lines":3},{"date":"2026-04-03","hour":10,"lines":5},{"date":"2026-04-03","hour":13,"lines":2},{"date":"2026-04-03","hour":15,"lines":5}],
+    daily:[{"date":"2026-01-28","lines":81},{"date":"2026-01-29","lines":34},{"date":"2026-01-30","lines":1},{"date":"2026-02-03","lines":1},{"date":"2026-02-04","lines":91},{"date":"2026-02-05","lines":6},{"date":"2026-02-09","lines":128},{"date":"2026-02-10","lines":35},{"date":"2026-02-11","lines":1},{"date":"2026-02-13","lines":2},{"date":"2026-02-16","lines":3},{"date":"2026-02-17","lines":8},{"date":"2026-02-18","lines":3},{"date":"2026-02-19","lines":8},{"date":"2026-02-20","lines":51},{"date":"2026-02-23","lines":45},{"date":"2026-02-24","lines":67},{"date":"2026-02-25","lines":71},{"date":"2026-02-26","lines":63},{"date":"2026-02-27","lines":90},{"date":"2026-02-28","lines":1},{"date":"2026-03-02","lines":11},{"date":"2026-03-03","lines":64},{"date":"2026-03-04","lines":98},{"date":"2026-03-05","lines":8},{"date":"2026-03-19","lines":167},{"date":"2026-03-20","lines":43},{"date":"2026-03-23","lines":7},{"date":"2026-03-24","lines":11},{"date":"2026-03-25","lines":19},{"date":"2026-03-26","lines":3},{"date":"2026-03-27","lines":6},{"date":"2026-03-29","lines":2},{"date":"2026-03-30","lines":52},{"date":"2026-03-31","lines":56},{"date":"2026-04-01","lines":13},{"date":"2026-04-02","lines":72},{"date":"2026-04-03","lines":23}],
+    total:1445,
+    sla_hourly:[{"date":"2026-01-28","hour":22,"manual":0,"auto":81,"kcp":0},{"date":"2026-01-29","hour":20,"manual":34,"auto":0,"kcp":0},{"date":"2026-01-30","hour":17,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-03","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-04","hour":10,"manual":34,"auto":24,"kcp":0},{"date":"2026-02-04","hour":15,"manual":0,"auto":33,"kcp":0},{"date":"2026-02-05","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-05","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-05","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-05","hour":16,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-09","hour":12,"manual":0,"auto":81,"kcp":0},{"date":"2026-02-09","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-09","hour":18,"manual":0,"auto":46,"kcp":0},{"date":"2026-02-10","hour":11,"manual":35,"auto":0,"kcp":0},{"date":"2026-02-11","hour":17,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-13","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-13","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-16","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-16","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":7,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":8,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-17","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-17","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-18","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-18","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-18","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-19","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-19","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-19","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-19","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-19","hour":20,"manual":0,"auto":3,"kcp":0},{"date":"2026-02-20","hour":7,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-20","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-20","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-20","hour":12,"manual":10,"auto":32,"kcp":0},{"date":"2026-02-20","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-20","hour":16,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-20","hour":17,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-23","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-23","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-23","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-23","hour":12,"manual":0,"auto":21,"kcp":0},{"date":"2026-02-23","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-23","hour":18,"manual":0,"auto":20,"kcp":0},{"date":"2026-02-24","hour":12,"manual":4,"auto":40,"kcp":0},{"date":"2026-02-24","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-24","hour":16,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-24","hour":18,"manual":0,"auto":20,"kcp":0},{"date":"2026-02-25","hour":6,"manual":0,"auto":36,"kcp":0},{"date":"2026-02-25","hour":9,"manual":3,"auto":0,"kcp":0},{"date":"2026-02-25","hour":10,"manual":3,"auto":0,"kcp":0},{"date":"2026-02-25","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-25","hour":12,"manual":1,"auto":21,"kcp":0},{"date":"2026-02-25","hour":13,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-25","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-25","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-25","hour":18,"manual":0,"auto":3,"kcp":0},{"date":"2026-02-26","hour":6,"manual":0,"auto":36,"kcp":0},{"date":"2026-02-26","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-26","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-26","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-26","hour":12,"manual":0,"auto":21,"kcp":0},{"date":"2026-02-26","hour":13,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-26","hour":15,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-27","hour":6,"manual":0,"auto":22,"kcp":0},{"date":"2026-02-27","hour":7,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-27","hour":9,"manual":10,"auto":0,"kcp":0},{"date":"2026-02-27","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-27","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-02-27","hour":13,"manual":2,"auto":0,"kcp":0},{"date":"2026-02-27","hour":20,"manual":0,"auto":31,"kcp":0},{"date":"2026-02-27","hour":22,"manual":0,"auto":22,"kcp":0},{"date":"2026-02-28","hour":7,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-02","hour":9,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-02","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-02","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-02","hour":13,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-02","hour":15,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-02","hour":17,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-03","hour":1,"manual":0,"auto":32,"kcp":0},{"date":"2026-03-03","hour":7,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-03","hour":8,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-03","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-03","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-03","hour":11,"manual":4,"auto":0,"kcp":0},{"date":"2026-03-03","hour":12,"manual":5,"auto":0,"kcp":0},{"date":"2026-03-03","hour":14,"manual":4,"auto":0,"kcp":0},{"date":"2026-03-03","hour":15,"manual":5,"auto":0,"kcp":0},{"date":"2026-03-03","hour":17,"manual":7,"auto":0,"kcp":0},{"date":"2026-03-03","hour":18,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-04","hour":6,"manual":0,"auto":3,"kcp":0},{"date":"2026-03-04","hour":8,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-04","hour":9,"manual":6,"auto":0,"kcp":0},{"date":"2026-03-04","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-04","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-04","hour":12,"manual":2,"auto":77,"kcp":0},{"date":"2026-03-04","hour":13,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-04","hour":14,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-04","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-04","hour":20,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-05","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-05","hour":10,"manual":4,"auto":0,"kcp":0},{"date":"2026-03-05","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-19","hour":7,"manual":0,"auto":67,"kcp":0},{"date":"2026-03-19","hour":8,"manual":1,"auto":3,"kcp":0},{"date":"2026-03-19","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-19","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-19","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-19","hour":18,"manual":0,"auto":93,"kcp":0},{"date":"2026-03-20","hour":7,"manual":0,"auto":38,"kcp":0},{"date":"2026-03-20","hour":8,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-20","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-20","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-20","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-23","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-23","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-23","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-23","hour":12,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-23","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-24","hour":8,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-24","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-24","hour":12,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-24","hour":14,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-24","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-24","hour":17,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-25","hour":8,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-25","hour":13,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-25","hour":14,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":15,"manual":5,"auto":0,"kcp":0},{"date":"2026-03-25","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":17,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-25","hour":18,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-25","hour":19,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-26","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-26","hour":12,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-26","hour":20,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-27","hour":8,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-27","hour":10,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-27","hour":13,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-27","hour":16,"manual":0,"auto":0,"kcp":1},{"date":"2026-03-29","hour":10,"manual":0,"auto":0,"kcp":1},{"date":"2026-03-29","hour":11,"manual":0,"auto":0,"kcp":1},{"date":"2026-03-30","hour":7,"manual":0,"auto":0,"kcp":1},{"date":"2026-03-30","hour":8,"manual":1,"auto":0,"kcp":1},{"date":"2026-03-30","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-30","hour":13,"manual":6,"auto":0,"kcp":0},{"date":"2026-03-30","hour":14,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-30","hour":15,"manual":3,"auto":0,"kcp":0},{"date":"2026-03-30","hour":17,"manual":16,"auto":0,"kcp":0},{"date":"2026-03-30","hour":18,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-30","hour":22,"manual":0,"auto":0,"kcp":20},{"date":"2026-03-31","hour":8,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-31","hour":10,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-31","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-03-31","hour":12,"manual":0,"auto":23,"kcp":10},{"date":"2026-03-31","hour":16,"manual":6,"auto":0,"kcp":0},{"date":"2026-03-31","hour":17,"manual":8,"auto":0,"kcp":0},{"date":"2026-03-31","hour":20,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-31","hour":21,"manual":1,"auto":0,"kcp":0},{"date":"2026-03-31","hour":22,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-01","hour":9,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-01","hour":10,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-01","hour":11,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-01","hour":13,"manual":6,"auto":0,"kcp":0},{"date":"2026-04-01","hour":20,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-01","hour":22,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":8,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":9,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":10,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-02","hour":11,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-02","hour":12,"manual":1,"auto":48,"kcp":8},{"date":"2026-04-02","hour":14,"manual":4,"auto":0,"kcp":0},{"date":"2026-04-02","hour":15,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":16,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":21,"manual":1,"auto":0,"kcp":0},{"date":"2026-04-02","hour":22,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-03","hour":6,"manual":0,"auto":4,"kcp":4},{"date":"2026-04-03","hour":8,"manual":3,"auto":0,"kcp":0},{"date":"2026-04-03","hour":10,"manual":5,"auto":0,"kcp":0},{"date":"2026-04-03","hour":13,"manual":2,"auto":0,"kcp":0},{"date":"2026-04-03","hour":15,"manual":4,"auto":0,"kcp":1}]
+  }
+};
+
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+let DATA = JSON.parse(JSON.stringify(SEED));
+let forecastData = [];
+let fcMode = 'file';
+let ibChartObj, obChartObj, hcChart, fcChart;
+
+// ═══════════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════════
+const fmt = n => Math.round(n).toLocaleString();
+const pct = (a,b) => b===0 ? 0 : Math.round(a/b*100);
+const hLbl = h => h===0?'12 AM':h<12?`${h} AM`:h===12?'12 PM':`${h-12} PM`;
+
+function getCap(){
+  const ibR = parseFloat(document.getElementById('ib-rate').value)||8;
+  const ibH = parseFloat(document.getElementById('ib-hc').value)||6;
+  const obR = parseFloat(document.getElementById('ob-rate').value)||25;
+  const obH = parseFloat(document.getElementById('ob-hc').value)||8;
+  return { ibCap:ibR*ibH, obCap:obR*obH, ibRate:ibR, ibHC:ibH, obRate:obR, obHC:obH };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CAPACITY CONFIG
+// ═══════════════════════════════════════════════════════════
+function onCapChange(){
+  const {ibCap, obCap, ibRate, ibHC, obRate, obHC} = getCap();
+  document.getElementById('ib-result').innerHTML =
+    `Hourly capacity: <strong>${fmt(ibCap)} lines / hr</strong> &nbsp;·&nbsp; ${ibHC} people × ${ibRate} lines/hr`;
+  document.getElementById('ob-result').innerHTML =
+    `Hourly capacity: <strong>${fmt(obCap)} lines / hr</strong> &nbsp;·&nbsp; ${obHC} people × ${obRate} lines/hr`;
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FILE HANDLING
+// ═══════════════════════════════════════════════════════════
+function onDragOver(e,el){ e.preventDefault(); el.classList.add('drag'); }
+function onDragLeave(el){ el.classList.remove('drag'); }
+function onDrop(e,el,t){ e.preventDefault(); el.classList.remove('drag'); const f=e.dataTransfer.files[0]; if(f) parseFile(f,t); }
+function loadFile(inp,t){ if(inp.files[0]) parseFile(inp.files[0],t); inp.value=''; }
+
+function parseFile(file, type){
+  const r = new FileReader();
+  r.onload = e => {
+    const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:null});
+    if(type==='idi')      parseIDI(rows, file.name);
+    else if(type==='odpi') parseODPI(rows, file.name);
+    else                   parseFC(rows, file.name);
+    document.getElementById('last-updated').textContent = 'Updated: ' + new Date().toLocaleString();
+  };
+  r.readAsArrayBuffer(file);
+}
+
+function toDS(v){
+  if(!v) return null;
+  if(v instanceof Date) return v.toISOString().slice(0,10);
+  if(typeof v==='string') return v.slice(0,10);
+  if(typeof v==='number'){ const d=new Date(Math.round((v-25569)*86400*1000)); return d.toISOString().slice(0,10); }
+  return null;
+}
+function toHr(v){
+  if(!v) return null;
+  if(v instanceof Date) return v.getHours();
+  if(typeof v==='string'){ const p=v.split(':'); return p.length>=2 ? parseInt(p[0]) : null; }
+  if(typeof v==='number') return Math.floor(Math.round(v*86400)/3600) % 24;
+  return null;
+}
+
+function parseIDI(rows, name){
+  const hm={}, dm={};
+  for(const r of rows){
+    const d = toDS(r['Actual Goods Receipt Date']);
+    const h = toHr(r['Actual Time of Goods Receipt']);
+    if(!d) continue;
+    dm[d] = (dm[d]||0) + 1;
+    if(h != null){ const k=`${d}|${h}`; hm[k]=(hm[k]||0)+1; }
+  }
+  DATA.inbound.hourly = Object.entries(hm).map(([k,v])=>{ const[d,h]=k.split('|'); return{date:d,hour:+h,lines:v}; });
+  DATA.inbound.daily  = Object.entries(dm).map(([d,v])=>({date:d,lines:v}));
+  DATA.inbound.total  = rows.length;
+  document.getElementById('idi-lbl').textContent = `${name} — ${fmt(rows.length)} inbound rows loaded`;
+  document.getElementById('dz-idi').classList.add('loaded');
+  renderAll();
+}
+
+function parseODPI(rows, name){
+  // Only these three document types are counted
+  const ALLOWED = new Set([
+    'us kcp pull overpick',
+    'us production manual pull',
+    'us production normal pull b28dtkit'
+  ]);
+  const filtered = rows.filter(r => {
+    const desc = String(r['Document Type Description']||'').toLowerCase().trim();
+    return ALLOWED.has(desc);
+  });
+
+  function slaType(desc){
+    const d = String(desc||'').toLowerCase();
+    if(d.includes('manual')) return 'manual';
+    if(d.includes('normal')) return 'auto';
+    return 'kcp';
+  }
+
+  const hm={}, dm={}, slaHm={};
+  for(const r of filtered){
+    const d = toDS(r['Created On']);
+    const h = toHr(r['Created At']);
+    const n = parseInt(r['Number of Items'])||0;
+    const t = slaType(r['Document Type Description']);
+    if(!d) continue;
+    dm[d] = (dm[d]||0) + n;
+    if(h != null){
+      const k=`${d}|${h}`;
+      hm[k]=(hm[k]||0)+n;
+      if(!slaHm[k]) slaHm[k]={manual:0,auto:0,kcp:0};
+      slaHm[k][t]+=n;
+    }
+  }
+  DATA.outbound.hourly    = Object.entries(hm).map(([k,v])=>{ const[d,h]=k.split('|'); return{date:d,hour:+h,lines:v}; });
+  DATA.outbound.daily     = Object.entries(dm).map(([d,v])=>({date:d,lines:v}));
+  DATA.outbound.total     = Object.values(dm).reduce((a,b)=>a+b,0);
+  DATA.outbound.sla_hourly = Object.entries(slaHm).map(([k,v])=>{ const[d,h]=k.split('|'); return{date:d,hour:+h,...v}; });
+  document.getElementById('odpi-lbl').textContent =
+    `${name} — ${fmt(DATA.outbound.total)} lines loaded (${fmt(filtered.length)} of ${fmt(rows.length)} rows included)`;
+  document.getElementById('dz-odpi').classList.add('loaded');
+  renderAll();
+}
+
+function parseFC(rows, name){
+  if(!rows.length) return;
+  const cols = Object.keys(rows[0]);
+  const lblCol = cols[0];
+  const ibCol  = cols.find(c => /ib|inbound/i.test(c));
+  const obCol  = cols.find(c => /ob|outbound/i.test(c));
+  if(!ibCol||!obCol){
+    alert('Could not find IB/OB columns.\nExpected column names containing "IB" or "Inbound", and "OB" or "Outbound".');
+    return;
+  }
+  forecastData = rows
+    .map(r => ({ label:String(r[lblCol]||'').trim(), ib:parseFloat(r[ibCol])||0, ob:parseFloat(r[obCol])||0 }))
+    .filter(r => r.ib || r.ob);
+  document.getElementById('fc-lbl').textContent = `${name} — ${forecastData.length} periods loaded`;
+  document.getElementById('dz-fc').classList.add('loaded');
+  renderFC();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════════════════════
+function switchTab(n){
+  document.querySelectorAll('.tab').forEach(b => {
+    b.classList.toggle('active', b.textContent.toLowerCase().startsWith(
+      n==='ops' ? 'hour' : n==='headcount' ? 'head' : 'vol'
+    ));
+  });
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-'+n).classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FORECAST MODE
+// ═══════════════════════════════════════════════════════════
+function setFcMode(m){
+  fcMode = m;
+  document.getElementById('fcbtn-file').classList.toggle('active', m==='file');
+  document.getElementById('fcbtn-manual').classList.toggle('active', m==='manual');
+  document.getElementById('fc-file-zone').style.display  = m==='file'   ? '' : 'none';
+  document.getElementById('fc-manual-zone').style.display = m==='manual' ? '' : 'none';
+  if(m==='manual') buildManualTable();
+  renderFC();
+}
+
+function buildManualTable(){
+  const n = parseInt(document.getElementById('fc-weeks').value)||13;
+  const existing = [];
+  document.querySelectorAll('#fc-manual-wrap tbody tr').forEach(tr => {
+    existing.push({
+      label: tr.querySelector('.fc-lbl-in')?.value||'',
+      ib:    parseFloat(tr.querySelector('.fc-ib-in')?.value)||0,
+      ob:    parseFloat(tr.querySelector('.fc-ob-in')?.value)||0
+    });
+  });
+  let h = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+    <thead><tr>
+      <th style="text-align:left;padding:6px 10px;border-bottom:1.5px solid var(--border);font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em;">Week / Period label</th>
+      <th style="text-align:left;padding:6px 10px;border-bottom:1.5px solid var(--border);font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em;">IB lines (weekly)</th>
+      <th style="text-align:left;padding:6px 10px;border-bottom:1.5px solid var(--border);font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em;">OB lines (weekly)</th>
+    </tr></thead><tbody>`;
+  for(let i=0; i<n; i++){
+    const p = existing[i]||{};
+    h += `<tr style="border-bottom:1px solid var(--border);">
+      <td style="padding:6px 10px;"><input class="fc-lbl-in tbl-input-lbl" value="${p.label||'Week '+(i+1)}" oninput="renderFC()"></td>
+      <td style="padding:6px 10px;"><input class="fc-ib-in tbl-input" type="number" min="0" value="${p.ib||''}" placeholder="0" oninput="renderFC()"></td>
+      <td style="padding:6px 10px;"><input class="fc-ob-in tbl-input" type="number" min="0" value="${p.ob||''}" placeholder="0" oninput="renderFC()"></td>
+    </tr>`;
+  }
+  h += `</tbody></table>`;
+  document.getElementById('fc-manual-wrap').innerHTML = h;
+  renderFC();
+}
+
+function getManualFC(){
+  return [...document.querySelectorAll('#fc-manual-wrap tbody tr')].map(tr => ({
+    label: tr.querySelector('.fc-lbl-in')?.value||'',
+    ib:    parseFloat(tr.querySelector('.fc-ib-in')?.value)||0,
+    ob:    parseFloat(tr.querySelector('.fc-ob-in')?.value)||0
+  })).filter(r => r.ib||r.ob||r.label);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  HOURLY OPS
+// ═══════════════════════════════════════════════════════════
+function populateDates(){
+  const sel = document.getElementById('ops-date');
+  const all = [...new Set([
+    ...DATA.inbound.hourly.map(r=>r.date),
+    ...DATA.outbound.hourly.map(r=>r.date)
+  ])].sort().reverse();
+  const cur = sel.value;
+  sel.innerHTML = all.map(d => `<option value="${d}"${d===cur?' selected':''}>${d}</option>`).join('');
+  if(!sel.value && all.length) sel.value = all[0];
+}
+
+function renderOps(){
+  const {ibCap, obCap} = getCap();
+  const date = document.getElementById('ops-date').value;
+
+  // Build maps for IB, OB totals and SLA breakdown per hour
+  const ibM={}, obM={}, slaM={};
+  DATA.inbound.hourly.filter(r=>r.date===date).forEach(r => ibM[r.hour]=r.lines);
+  DATA.outbound.hourly.filter(r=>r.date===date).forEach(r => obM[r.hour]=r.lines);
+  (DATA.outbound.sla_hourly||[]).filter(r=>r.date===date).forEach(r => {
+    slaM[r.hour] = {manual:r.manual||0, auto:r.auto||0, kcp:r.kcp||0};
+  });
+
+  // ── SLA BREACH CALCULATION ────────────────────────────────
+  // Manual (1-hr SLA): lines created in hour H must be fully processed by end of hour H+1.
+  //   Available capacity in the SLA window = obCap × 1 hr.
+  //   If manual lines in hour H > obCap → breach.
+  //   If manual lines in hour H > obCap * 0.8 → tight.
+  //
+  // Auto (5-hr SLA): lines created in hour H must be processed by end of hour H+5.
+  //   We simulate a cumulative queue: carry remaining capacity forward.
+  //   We look at what the queue looks like across [H, H+5] given obCap per hour.
+  //   If the auto queue at hour H cannot drain within 5 hours → breach.
+  //
+  // We compute a per-hour SLA status: 'breach', 'tight', 'ok', or 'none'
+
+  const obHrsSorted = Array.from({length:24},(_,i)=>i).filter(h=>(obM[h]||0)>0);
+
+  // Build auto queue drain simulation across the day
+  // For each auto-line batch created at hour H, it must drain by hour H+5.
+  // Remaining capacity per hour = obCap minus lines actually processed.
+  // We model available capacity hourly (we only know totals, not exact processing order,
+  // so we assume FIFO: each hour's obCap processes whatever is in queue first).
+  // Build a schedule of available capacity per hour
+  const availCap = {};
+  for(let h=0; h<24; h++) availCap[h] = obCap; // start with full cap each hour
+
+  // Compute per-hour SLA status
+  const slaStatus = {}; // hour -> 'breach'|'tight'|'ok'|'none'
+
+  for(const h of obHrsSorted){
+    const sla = slaM[h]||{manual:0,auto:0,kcp:0};
+    let status = 'ok';
+
+    // Manual SLA check: must complete within 1 hour window (hour H to H+1)
+    if(sla.manual > 0){
+      const manualCapWindow = obCap * 1;
+      const manualRatio = sla.manual / manualCapWindow;
+      if(manualRatio > 1)       status = 'breach';
+      else if(manualRatio > 0.8 && status !== 'breach') status = 'tight';
+    }
+
+    // Auto SLA check: must complete within 5 hour window
+    if(sla.auto > 0){
+      let remaining = sla.auto;
+      for(let offset=0; offset<=5; offset++){
+        const windowHour = (h + offset) % 24;
+        const cap = availCap[windowHour] || obCap;
+        const processed = Math.min(remaining, cap);
+        remaining -= processed;
+        if(remaining <= 0) break;
+      }
+      if(remaining > 0){
+        status = 'breach';
+      } else {
+        // Check if it drains comfortably — if it needs more than 4 of 5 hours it's tight
+        let rem2 = sla.auto;
+        let hoursNeeded = 0;
+        for(let offset=0; offset<=5; offset++){
+          if(rem2 <= 0) break;
+          rem2 -= (availCap[(h+offset)%24] || obCap);
+          hoursNeeded = offset + 1;
+        }
+        if(hoursNeeded >= 4 && status !== 'breach') status = 'tight';
+      }
+    }
+
+    slaStatus[h] = (sla.manual + sla.auto + sla.kcp) > 0 ? status : 'none';
+  }
+
+  // Independent hour axes
+  const ibHrs = Array.from({length:24},(_,i)=>i).filter(h => (ibM[h]||0) > 0);
+  const obHrs = obHrsSorted;
+  const ibD   = ibHrs.map(h => ibM[h]);
+  const obD   = obHrs.map(h => obM[h]);
+
+  // Combined stats
+  const totIB   = ibD.reduce((a,b)=>a+b, 0);
+  const totOB   = obD.reduce((a,b)=>a+b, 0);
+  const ibOverHrs = ibD.filter(v => v > ibCap);
+  const obOverHrs = obD.filter(v => v > obCap);
+  const ibExcess  = ibOverHrs.reduce((a,v) => a+(v-ibCap), 0);
+  const obExcess  = obOverHrs.reduce((a,v) => a+(v-obCap), 0);
+  const totalOver = ibOverHrs.length + obOverHrs.length;
+
+  // SLA summary counts
+  const slaBreachHrs = obHrs.filter(h => slaStatus[h]==='breach').length;
+  const slaTightHrs  = obHrs.filter(h => slaStatus[h]==='tight').length;
+  const manualBreachHrs = obHrs.filter(h => {
+    const s=slaM[h]||{}; return (s.manual||0) > obCap;
+  }).length;
+  const autoBreachHrs = obHrs.filter(h => slaStatus[h]==='breach' && (slaM[h]||{}).auto > 0).length;
+
+  // Combined hours for table
+  const allHrs = [...new Set([...ibHrs, ...obHrs])].sort((a,b)=>a-b);
+  const peakH  = allHrs.length
+    ? allHrs.reduce((best,h) => ((ibM[h]||0)+(obM[h]||0)) > ((ibM[best]||0)+(obM[best]||0)) ? h : best, allHrs[0])
+    : null;
+
+  // Banners — capacity
+  document.getElementById('ops-banners').innerHTML = `
+    <div class="banner b-ib"><div class="banner-num c-blue">${fmt(totIB)}</div><div class="banner-lbl">IB lines received · cap ${fmt(ibCap)}/hr</div></div>
+    <div class="banner b-ob"><div class="banner-num c-green">${fmt(totOB)}</div><div class="banner-lbl">OB lines dispatched · cap ${fmt(obCap)}/hr</div></div>
+    <div class="banner ${totalOver>0?'b-over':'b-ib'}">
+      <div class="banner-num ${totalOver>0?'c-red':'c-blue'}">${totalOver}</div>
+      <div class="banner-lbl">Hours over capacity (${ibOverHrs.length} IB · ${obOverHrs.length} OB)</div>
+    </div>
+    <div class="banner ${ibExcess+obExcess>0?'b-over':'b-ib'}">
+      <div class="banner-num ${ibExcess+obExcess>0?'c-red':'c-blue'}">${fmt(ibExcess+obExcess)}</div>
+      <div class="banner-lbl">Excess lines beyond cap (${fmt(ibExcess)} IB · ${fmt(obExcess)} OB)</div>
+    </div>
+  `;
+
+  // SLA banners
+  document.getElementById('sla-banners').innerHTML = `
+    <div class="banner ${slaBreachHrs>0?'b-over':'b-ob'}">
+      <div class="banner-num ${slaBreachHrs>0?'c-red':'c-green'}">${slaBreachHrs}</div>
+      <div class="banner-lbl">SLA breach risk hours · ${manualBreachHrs} manual (1hr) · ${autoBreachHrs} auto (5hr)</div>
+    </div>
+    <div class="banner ${slaTightHrs>0?'b-warn':'b-ob'}">
+      <div class="banner-num ${slaTightHrs>0?'c-amber':'c-green'}">${slaTightHrs}</div>
+      <div class="banner-lbl">SLA tight hours (>80% of window used)</div>
+    </div>
+    <div class="banner b-ob">
+      <div class="banner-num c-green">${obHrs.length - slaBreachHrs - slaTightHrs}</div>
+      <div class="banner-lbl">SLA hours on track</div>
+    </div>
+  `;
+
+  // Metrics
+  document.getElementById('ops-metrics').innerHTML = `
+    <div class="mc"><div class="mc-lbl">IB utilization</div>
+      <div class="mc-val ${ibHrs.length && totIB > ibCap*ibHrs.length ? 'c-red':'c-blue'}">${ibHrs.length ? pct(totIB, ibCap*ibHrs.length) : 0}%</div>
+      <div class="mc-sub">of total IB capacity today</div></div>
+    <div class="mc"><div class="mc-lbl">OB utilization</div>
+      <div class="mc-val ${obHrs.length && totOB > obCap*obHrs.length ? 'c-red':'c-green'}">${obHrs.length ? pct(totOB, obCap*obHrs.length) : 0}%</div>
+      <div class="mc-sub">of total OB capacity today</div></div>
+    <div class="mc"><div class="mc-lbl">Peak hour</div>
+      <div class="mc-val">${peakH!=null ? hLbl(peakH) : '—'}</div>
+      <div class="mc-sub">${peakH!=null ? fmt((ibM[peakH]||0)+(obM[peakH]||0))+' combined lines' : 'no activity'}</div></div>
+    <div class="mc"><div class="mc-lbl">Active hours</div>
+      <div class="mc-val">${allHrs.length}</div>
+      <div class="mc-sub">hours with recorded activity</div></div>
+  `;
+
+  // Update cap labels
+  document.getElementById('ib-cap-leg').textContent = `IB cap (${fmt(ibCap)}/hr)`;
+  document.getElementById('ob-cap-leg').textContent = `OB cap (${fmt(obCap)}/hr)`;
+
+  const baseChartOpts = () => ({
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false} },
+    scales:{
+      y:{ beginAtZero:true, grid:{color:'rgba(0,0,0,.05)'}, ticks:{callback:v=>fmt(v)} },
+      x:{ grid:{display:false} }
+    }
+  });
+
+  // IB chart — unchanged, capacity coloring only
+  if(ibChartObj){ ibChartObj.destroy(); ibChartObj=null; }
+  const ibCanvas = document.getElementById('ib-chart');
+  if(ibHrs.length){
+    ibChartObj = new Chart(ibCanvas, {
+      type:'bar',
+      data:{
+        labels: ibHrs.map(hLbl),
+        datasets:[
+          { label:'IB', data:ibD, backgroundColor:ibD.map(v=>v>ibCap?'#e24b4b':'#1560a8'), borderRadius:3, order:1 },
+          { label:'IB cap', type:'line', data:ibHrs.map(()=>ibCap), borderColor:'#1560a8', borderWidth:2, borderDash:[5,3], pointRadius:0, fill:false, order:0 }
+        ]
+      },
+      options: baseChartOpts()
+    });
+  } else {
+    const ctx = ibCanvas.getContext('2d');
+    ctx.clearRect(0,0,ibCanvas.width,ibCanvas.height);
+    ctx.fillStyle='rgba(0,0,0,.25)'; ctx.font='13px Segoe UI, system-ui, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText('No inbound activity on this date', ibCanvas.width/2, ibCanvas.height/2);
+  }
+
+  // OB chart — SLA-aware coloring
+  // Bar color priority: breach=red, tight=amber, normal=green
+  const obBarColors = obHrs.map(h => {
+    const st = slaStatus[h];
+    if(st==='breach') return '#952222';
+    if(st==='tight')  return '#e8a020';
+    return '#246b30';
+  });
+
+  if(obChartObj){ obChartObj.destroy(); obChartObj=null; }
+  const obCanvas = document.getElementById('ob-chart');
+  if(obHrs.length){
+    obChartObj = new Chart(obCanvas, {
+      type:'bar',
+      data:{
+        labels: obHrs.map(hLbl),
+        datasets:[
+          { label:'OB', data:obD, backgroundColor:obBarColors, borderRadius:3, order:1 },
+          { label:'OB cap', type:'line', data:obHrs.map(()=>obCap), borderColor:'#246b30', borderWidth:2, borderDash:[5,3], pointRadius:0, fill:false, order:0 }
+        ]
+      },
+      options: baseChartOpts()
+    });
+  } else {
+    const ctx = obCanvas.getContext('2d');
+    ctx.clearRect(0,0,obCanvas.width,obCanvas.height);
+    ctx.fillStyle='rgba(0,0,0,.25)'; ctx.font='13px Segoe UI, system-ui, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText('No outbound activity on this date', obCanvas.width/2, obCanvas.height/2);
+  }
+
+  // Detail table
+  let tbody = '';
+  if(!allHrs.length){
+    tbody = '<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:24px;">No activity recorded for this date</td></tr>';
+  } else {
+    allHrs.forEach(h => {
+      const ib=ibM[h]||0, ob=obM[h]||0;
+      const sla=slaM[h]||{manual:0,auto:0,kcp:0};
+      const ibOv=ib>ibCap, obOv=ob>obCap;
+      const ibV=ib-ibCap, obV=ob-obCap;
+      const slaSt = slaStatus[h]||'none';
+
+      let capBadge = '<span class="badge b-g">On track</span>';
+      if(ibOv||obOv)                          capBadge = '<span class="badge b-r">Over cap</span>';
+      else if(ib>ibCap*.8||ob>obCap*.8)       capBadge = '<span class="badge b-a">Near cap</span>';
+
+      let slaBadge = '<span class="badge" style="background:rgba(0,0,0,.06);color:var(--muted)">No SLA</span>';
+      if(slaSt==='breach') slaBadge = '<span class="badge b-r">SLA at risk</span>';
+      else if(slaSt==='tight') slaBadge = '<span class="badge b-a">SLA tight</span>';
+      else if(slaSt==='ok') slaBadge = '<span class="badge b-g">SLA ok</span>';
+
+      const manualCell = sla.manual > 0
+        ? `<td style="font-weight:${sla.manual>obCap?700:400};color:${sla.manual>obCap?'var(--red)':'inherit'}">${fmt(sla.manual)}</td>`
+        : `<td style="color:var(--muted)">—</td>`;
+      const autoCell = sla.auto > 0
+        ? `<td style="font-weight:${slaSt==='breach'&&sla.auto>0?700:400};color:${slaSt==='breach'&&sla.auto>0?'var(--red)':'inherit'}">${fmt(sla.auto)}</td>`
+        : `<td style="color:var(--muted)">—</td>`;
+
+      tbody += `<tr>
+        <td>${hLbl(h)}</td>
+        <td>${fmt(ib)}</td><td>${fmt(ibCap)}</td>
+        <td style="color:${ibOv?'var(--red)':ibV<0?'var(--muted)':'inherit'};font-weight:${ibOv?700:400}">${ibOv?'+':''}${fmt(ibV)}</td>
+        <td>${fmt(ob)}</td><td>${fmt(obCap)}</td>
+        <td style="color:${obOv?'var(--red)':obV<0?'var(--muted)':'inherit'};font-weight:${obOv?700:400}">${obOv?'+':''}${fmt(obV)}</td>
+        ${manualCell}${autoCell}
+        <td>${slaBadge}</td>
+        <td>${capBadge}</td>
+      </tr>`;
+    });
+  }
+  document.getElementById('ops-tbody').innerHTML = tbody;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  HEADCOUNT PLANNING
+// ═══════════════════════════════════════════════════════════
+function renderHC(){
+  const {ibRate, ibHC, obRate, obHC} = getCap();
+  const shiftHrs = 8; // productive hrs/day for HC calculation
+  const ibCPD = ibRate * shiftHrs;  // IB capacity per head per day
+  const obCPD = obRate * shiftHrs;  // OB capacity per head per day
+
+  const ibDM={}, obDM={};
+  DATA.inbound.daily.forEach(r => ibDM[r.date]=r.lines);
+  DATA.outbound.daily.forEach(r => obDM[r.date]=r.lines);
+  const dates = [...new Set([...Object.keys(ibDM), ...Object.keys(obDM)])].sort();
+
+  const rows = dates.map(d => {
+    const ib=ibDM[d]||0, ob=obDM[d]||0;
+    const ibN=Math.ceil(ib/ibCPD), obN=Math.ceil(ob/obCPD);
+    return { date:d, ib, ob, ibN, obN, ibG:ibN-ibHC, obG:obN-obHC };
+  });
+
+  const avgIB = rows.length ? Math.round(rows.reduce((a,r)=>a+r.ibN,0)/rows.length) : 0;
+  const avgOB = rows.length ? Math.round(rows.reduce((a,r)=>a+r.obN,0)/rows.length) : 0;
+  const pkIB  = rows.length ? Math.max(...rows.map(r=>r.ibN)) : 0;
+  const pkOB  = rows.length ? Math.max(...rows.map(r=>r.obN)) : 0;
+
+  document.getElementById('hc-metrics').innerHTML = `
+    <div class="mc"><div class="mc-lbl">Avg IB HC needed</div><div class="mc-val ${avgIB>ibHC?'c-red':'c-green'}">${avgIB}</div><div class="mc-sub">staffed: ${ibHC} · avg gap: ${avgIB-ibHC>0?'+':''}${avgIB-ibHC}</div></div>
+    <div class="mc"><div class="mc-lbl">Peak IB day</div><div class="mc-val c-blue">${pkIB}</div><div class="mc-sub">highest single-day HC needed</div></div>
+    <div class="mc"><div class="mc-lbl">Avg OB HC needed</div><div class="mc-val ${avgOB>obHC?'c-red':'c-green'}">${avgOB}</div><div class="mc-sub">staffed: ${obHC} · avg gap: ${avgOB-obHC>0?'+':''}${avgOB-obHC}</div></div>
+    <div class="mc"><div class="mc-lbl">Peak OB day</div><div class="mc-val c-green">${pkOB}</div><div class="mc-sub">highest single-day HC needed</div></div>
+  `;
+
+  const last30 = dates.slice(-30);
+  const ibN30  = last30.map(d => { const r=rows.find(x=>x.date===d); return r?r.ibN:0; });
+  const obN30  = last30.map(d => { const r=rows.find(x=>x.date===d); return r?r.obN:0; });
+
+  if(hcChart) hcChart.destroy();
+  hcChart = new Chart(document.getElementById('hc-chart'), {
+    type:'bar',
+    data:{
+      labels: last30.map(d=>d.slice(5)),
+      datasets:[
+        { label:'IB HC', data:ibN30, backgroundColor:ibN30.map(v=>v>ibHC?'#e24b4b':'#1560a8'), borderRadius:3, order:2 },
+        { label:'OB HC', data:obN30, backgroundColor:obN30.map(v=>v>obHC?'#952222':'#246b30'), borderRadius:3, order:3 },
+        { label:'IB staffed', data:last30.map(()=>ibHC), type:'line', borderColor:'#1560a8', borderWidth:2, borderDash:[5,3], pointRadius:0, fill:false, order:0 },
+        { label:'OB staffed', data:last30.map(()=>obHC), type:'line', borderColor:'#246b30', borderWidth:2, borderDash:[5,3], pointRadius:0, fill:false, order:1 }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false} },
+      scales:{
+        y:{ beginAtZero:true, grid:{color:'rgba(0,0,0,.05)'}, title:{display:true,text:'Headcount',font:{size:11}} },
+        x:{ grid:{display:false}, ticks:{font:{size:10}, maxRotation:45, autoSkip:true} }
+      }
+    }
+  });
+
+  let tbody = '';
+  rows.forEach(r => {
+    const st = (r.ibG>0||r.obG>0)
+      ? '<span class="badge b-r">Understaffed</span>'
+      : (r.ibG<-4&&r.obG<-4)
+        ? '<span class="badge b-a">Surplus</span>'
+        : '<span class="badge b-g">Balanced</span>';
+    tbody += `<tr>
+      <td>${r.date}</td>
+      <td>${fmt(r.ib)}</td><td>${r.ibN}</td>
+      <td style="color:${r.ibG>0?'var(--red)':r.ibG<0?'var(--green)':'inherit'};font-weight:${Math.abs(r.ibG)>1?600:400}">${r.ibG>0?'+':''}${r.ibG}</td>
+      <td>${fmt(r.ob)}</td><td>${r.obN}</td>
+      <td style="color:${r.obG>0?'var(--red)':r.obG<0?'var(--green)':'inherit'};font-weight:${Math.abs(r.obG)>1?600:400}">${r.obG>0?'+':''}${r.obG}</td>
+      <td>${r.ibN+r.obN}</td><td>${st}</td>
+    </tr>`;
+  });
+  document.getElementById('hc-tbody').innerHTML = tbody ||
+    '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px;">No data loaded</td></tr>';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FORECAST
+// ═══════════════════════════════════════════════════════════
+function renderFC(){
+  const {ibRate, ibHC, obRate, obHC} = getCap();
+  const shiftHrs = parseFloat(document.getElementById('fc-shift-hrs')?.value)||10;
+  const daysWk   = parseFloat(document.getElementById('fc-days-wk')?.value)||5;
+  const ibCPHW   = ibRate * shiftHrs * daysWk;  // IB capacity per head per week
+  const obCPHW   = obRate * shiftHrs * daysWk;
+  const ibWeekCap = ibCPHW * ibHC;
+  const obWeekCap = obCPHW * obHC;
+
+  const fc = fcMode==='file' ? forecastData : (fcMode==='manual' ? getManualFC() : []);
+  const show = fc.length > 0;
+  document.getElementById('fc-metrics').style.display    = show ? 'grid'  : 'none';
+  document.getElementById('fc-chart-card').style.display  = show ? 'block' : 'none';
+  document.getElementById('fc-table-card').style.display  = show ? 'block' : 'none';
+  if(!show) return;
+
+  const ibVols = fc.map(r=>r.ib);
+  const obVols = fc.map(r=>r.ob);
+  const ibBreach = ibVols.findIndex(v=>v>ibWeekCap);
+  const obBreach = obVols.findIndex(v=>v>obWeekCap);
+
+  document.getElementById('fc-metrics').innerHTML = `
+    <div class="mc"><div class="mc-lbl">Peak IB vol</div><div class="mc-val c-blue">${fmt(Math.max(...ibVols))}</div><div class="mc-sub">weekly lines · cap ${fmt(ibWeekCap)}</div></div>
+    <div class="mc"><div class="mc-lbl">IB cap breach</div><div class="mc-val ${ibBreach>=0?'c-red':'c-green'}">${ibBreach>=0?fc[ibBreach].label:'None'}</div><div class="mc-sub">${ibBreach>=0?'first period over capacity':'within capacity all periods'}</div></div>
+    <div class="mc"><div class="mc-lbl">Peak OB vol</div><div class="mc-val c-green">${fmt(Math.max(...obVols))}</div><div class="mc-sub">weekly lines · cap ${fmt(obWeekCap)}</div></div>
+    <div class="mc"><div class="mc-lbl">OB cap breach</div><div class="mc-val ${obBreach>=0?'c-red':'c-green'}">${obBreach>=0?fc[obBreach].label:'None'}</div><div class="mc-sub">${obBreach>=0?'first period over capacity':'within capacity all periods'}</div></div>
+  `;
+
+  if(fcChart) fcChart.destroy();
+  fcChart = new Chart(document.getElementById('fc-chart'), {
+    type:'line',
+    data:{
+      labels: fc.map(r=>r.label),
+      datasets:[
+        { label:'IB forecast', data:ibVols, borderColor:'#1560a8', backgroundColor:'rgba(21,96,168,.07)', fill:true, tension:.3, pointRadius:4, pointBackgroundColor:ibVols.map(v=>v>ibWeekCap?'#e24b4b':'#1560a8') },
+        { label:'OB forecast', data:obVols, borderColor:'#246b30', backgroundColor:'rgba(36,107,48,.07)',  fill:true, tension:.3, pointRadius:4, pointBackgroundColor:obVols.map(v=>v>obWeekCap?'#952222':'#246b30') },
+        { label:'IB cap', data:fc.map(()=>ibWeekCap), borderColor:'#1560a8', borderWidth:1.5, borderDash:[5,3], pointRadius:0, fill:false },
+        { label:'OB cap', data:fc.map(()=>obWeekCap), borderColor:'#246b30', borderWidth:1.5, borderDash:[5,3], pointRadius:0, fill:false }
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false} },
+      scales:{ y:{ beginAtZero:false, grid:{color:'rgba(0,0,0,.05)'}, ticks:{callback:v=>fmt(v)} }, x:{ grid:{display:false} } }
+    }
+  });
+
+  let tbody = '';
+  fc.forEach(r => {
+    const ibN=Math.ceil(r.ib/ibCPHW), obN=Math.ceil(r.ob/obCPHW);
+    const ibG=ibN-ibHC, obG=obN-obHC;
+    const st = (ibG>0||obG>0)
+      ? '<span class="badge b-r">Add headcount</span>'
+      : (ibG<-4&&obG<-4)
+        ? '<span class="badge b-a">Surplus</span>'
+        : '<span class="badge b-g">On plan</span>';
+    tbody += `<tr>
+      <td>${r.label}</td>
+      <td>${fmt(r.ib)}</td><td>${ibN}</td>
+      <td style="color:${ibG>0?'var(--red)':ibG<0?'var(--green)':'inherit'};font-weight:${Math.abs(ibG)>1?600:400}">${ibG>0?'+':''}${ibG}</td>
+      <td>${fmt(r.ob)}</td><td>${obN}</td>
+      <td style="color:${obG>0?'var(--red)':obG<0?'var(--green)':'inherit'};font-weight:${Math.abs(obG)>1?600:400}">${obG>0?'+':''}${obG}</td>
+      <td>${ibN+obN}</td><td>${st}</td>
+    </tr>`;
+  });
+  document.getElementById('fc-tbody').innerHTML = tbody;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+function renderAll(){ populateDates(); renderOps(); renderHC(); renderFC(); }
+onCapChange();
+</script>
+</body>
+</html>
